@@ -341,40 +341,64 @@ export default function Home() {
           )}
 
           {activeView === "completed" && (
-            <div className="bg-slate-900/50 border border-purple-500/20 rounded-2xl overflow-hidden backdrop-blur-sm">
-              <table className="w-full text-left">
-                <thead className="bg-purple-950/40 text-purple-200 text-sm uppercase tracking-wider">
-                  <tr>
-                    <th className="p-4">Сектор</th>
-                    <th className="p-4">Задача</th>
-                    <th className="p-4 text-center">Идёт работа</th>
-                    <th className="p-4">Приоритет</th>
-                    <th className="p-4">Сложность</th>
-                    <th className="p-4 text-center">Выполнено</th>
-                    <th className="p-4">Исполнитель</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-purple-500/10">
-                  {tasks.map((task) => {
-                    const sector = getSectorStyle(task.category);
-                    return (
-                      <tr key={task.id} className="hover:bg-purple-500/5 transition-colors opacity-80">
-                        <td className="p-4"><span className={`px-2 py-1 rounded-md text-xs font-medium ${sector.bg} ${sector.text}`}>{task.category}</span></td>
-                        <td className="p-4 font-medium text-white line-through decoration-purple-500/50">{task.task_name}</td>
-                        <td className="p-4 text-center">
-                          {task.in_progress ? <CheckCircle size={20} className="text-yellow-400" /> : <Circle size={20} className="text-slate-500" />}
-                        </td>
-                        <td className="p-4"><span className={`px-2 py-1 rounded-md text-xs font-medium ${task.priority === "высокий" ? "bg-red-500/20 text-red-300" : task.priority === "средний" ? "bg-yellow-500/20 text-yellow-300" : task.priority === "низкий" ? "bg-green-500/20 text-green-300" : "bg-purple-500/20 text-purple-300"}`}>{task.priority}</span></td>
-                        <td className="p-4 text-slate-400">{task.difficulty}</td>
-                        <td className="p-4 text-center"><CheckCircle size={20} className="text-emerald-400" /></td>
-                        <td className="p-4">{task.assignee && <span className="px-2 py-1 rounded-md text-xs font-medium bg-blue-500/20 text-blue-200">{task.assignee}</span>}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+  <div className="bg-slate-900/50 border border-purple-500/20 rounded-2xl overflow-hidden backdrop-blur-sm">
+    <table className="w-full text-left">
+      <thead className="bg-purple-950/40 text-purple-200 text-sm uppercase tracking-wider">
+        <tr>
+          <th className="p-4">Сектор</th>
+          <th className="p-4">Задача</th>
+          <th className="p-4">Приоритет</th>
+          <th className="p-4">Сложность</th>
+          <th className="p-4">Дата выполнения</th>
+          <th className="p-4">Исполнитель</th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-purple-500/10">
+        {tasks.map((task) => {
+          const sector = getSectorStyle(task.category);
+          return (
+            <tr key={task.id} className="hover:bg-purple-500/5 transition-colors opacity-80">
+              <td className="p-4">
+                <span className={`px-2 py-1 rounded-md text-xs font-medium ${sector.bg} ${sector.text}`}>
+                  {task.category}
+                </span>
+              </td>
+              <td className="p-4 font-medium text-white line-through decoration-purple-500/50">{task.task_name}</td>
+              <td className="p-4">
+                <span className={`px-2 py-1 rounded-md text-xs font-medium ${
+                  task.priority === "высокий" ? "bg-red-500/20 text-red-300" :
+                  task.priority === "средний" ? "bg-yellow-500/20 text-yellow-300" :
+                  task.priority === "низкий" ? "bg-green-500/20 text-green-300" :
+                  "bg-purple-500/20 text-purple-300"
+                }`}>
+                  {task.priority}
+                </span>
+              </td>
+              <td className="p-4 text-slate-400">{task.difficulty}</td>
+              <td className="p-4 text-purple-300">
+                {task.completed_at ? format(new Date(task.completed_at), "dd.MM.yyyy HH:mm", { locale: ru }) : "-"}
+              </td>
+              <td className="p-4">
+                {task.assignee && (
+                  <span className="px-2 py-1 rounded-md text-xs font-medium bg-blue-500/20 text-blue-200">
+                    {task.assignee}
+                  </span>
+                )}
+              </td>
+            </tr>
+          );
+        })}
+        {tasks.length === 0 && (
+          <tr>
+            <td colSpan={6} className="p-8 text-center text-slate-400">
+              Пока нет выполненных задач
+            </td>
+          </tr>
+        )}
+      </tbody>
+    </table>
+  </div>
+)}
 
           {activeView === "calendar" && (
             <div className="max-w-5xl mx-auto">
