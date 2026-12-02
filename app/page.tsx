@@ -16,6 +16,7 @@ type Task = {
   priority: string;
   difficulty: string;
   author: string;
+  assignee: string;
   is_completed: boolean;
   completed_at: string | null;
   created_at: string;
@@ -29,9 +30,15 @@ export default function Home() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [allTasks, setAllTasks] = useState<Task[]>([]);
   const [totalSum, setTotalSum] = useState<number>(0);
-  const [newTask, setNewTask] = useState({ category: "", task_name: "", priority: "средний", difficulty: "", author: "" });
+  const [newTask, setNewTask] = useState({ 
+    category: "", 
+    task_name: "", 
+    priority: "средний", 
+    difficulty: "", 
+    author: "",
+    assignee: ""
+  });
   
-  // Хуки для календаря (на верхнем уровне!)
   const [calYear, setCalYear] = useState(new Date().getFullYear());
   const [calMonth, setCalMonth] = useState(new Date().getMonth());
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
@@ -40,7 +47,6 @@ export default function Home() {
     fetchData();
   }, [activeView]);
 
-  // Загружаем все задачи для календаря один раз
   useEffect(() => {
     const loadAll = async () => {
       const { data } = await supabase.from("tasks").select("*");
@@ -102,9 +108,8 @@ export default function Home() {
   const handleAddTask = async () => {
     if (!newTask.task_name) return;
     await supabase.from("tasks").insert([newTask]);
-    setNewTask({ category: "", task_name: "", priority: "средний", difficulty: "", author: "" });
+    setNewTask({ category: "", task_name: "", priority: "средний", difficulty: "", author: "", assignee: "" });
     fetchData();
-    // Обновляем allTasks для календаря
     const { data } = await supabase.from("tasks").select("*");
     if (data) setAllTasks(data);
   };
@@ -133,7 +138,6 @@ export default function Home() {
   const rostik = Math.round(totalSum * 0.20);
   const server = totalSum - sasha - stepa - rostik;
 
-  // Логика календаря
   const firstDay = new Date(calYear, calMonth, 1);
   const lastDay = new Date(calYear, calMonth + 1, 0);
   const startOffset = (firstDay.getDay() + 6) % 7;
@@ -203,13 +207,19 @@ export default function Home() {
           {activeView === "plan" && (
             <div className="space-y-6">
               <div className="bg-slate-900/50 border border-purple-500/20 rounded-2xl p-6 backdrop-blur-sm">
-                <div className="grid grid-cols-1 md:grid-cols-6 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-7 gap-4">
                   <input placeholder="Сектор (арт, код...)" className="bg-slate-800 border border-purple-500/30 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-purple-500" value={newTask.category} onChange={e => setNewTask({...newTask, category: e.target.value})} />
                   <input placeholder="Название задачи" className="md:col-span-2 bg-slate-800 border border-purple-500/30 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-purple-500" value={newTask.task_name} onChange={e => setNewTask({...newTask, task_name: e.target.value})} />
                   <select className="bg-slate-800 border border-purple-500/30 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-purple-500" value={newTask.priority} onChange={e => setNewTask({...newTask, priority: e.target.value})}>
                     <option>высокий</option><option>средний</option><option>низкий</option><option>следующую</option>
                   </select>
                   <input placeholder="Сложность" className="bg-slate-800 border border-purple-500/30 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-purple-500" value={newTask.difficulty} onChange={e => setNewTask({...newTask, difficulty: e.target.value})} />
+                  <select className="bg-slate-800 border border-purple-500/30 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-purple-500" value={newTask.assignee} onChange={e => setNewTask({...newTask, assignee: e.target.value})}>
+                    <option value="">Исполнитель</option>
+                    <option>Саша</option>
+                    <option>Стёпа</option>
+                    <option>Стёпа и Саша</option>
+                  </select>
                   <button onClick={handleAddTask} className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 text-white rounded-lg px-4 py-2 text-sm font-medium flex items-center justify-center gap-2 transition-all">
                     <Plus size={16} /> Добавить
                   </button>
@@ -225,6 +235,7 @@ export default function Home() {
                       <th className="p-4">Задача</th>
                       <th className="p-4">Приоритет</th>
                       <th className="p-4">Сложность</th>
+                      <th className="p-4">Исполнитель</th>
                       <th className="p-4">Автор</th>
                     </tr>
                   </thead>
@@ -239,11 +250,18 @@ export default function Home() {
                         <td className="p-4 text-blue-200">{task.category}</td>
                         <td className="p-4 font-medium text-white">{task.task_name}</td>
                         <td className="p-4">
-                          <span className={`px-2 py-1 rounded-md text-xs font-medium ${task.priority.includes("высокий") ? "bg-red-500/20 text-red-300" : task.priority.includes("средний") ? "bg-yellow-500/20 text-yellow-300" : task.priority.includes("низкий") ? "bg-green-500/20 text-green-300" : "bg-blue-500/20 text-blue-300"}`}>
+                          <span className={`px-2 py-1 rounded-md text-xs font-medium ${task.priority?.includes("высокий") ? "bg-red-500/20 text-red-300" : task.priority?.includes("средний") ? "bg-yellow-500/20 text-yellow-300" : task.priority?.includes("низкий") ? "bg-green-500/20 text-green-300" : "bg-blue-500/20 text-blue-300"}`}>
                             {task.priority}
                           </span>
                         </td>
                         <td className="p-4 text-slate-400">{task.difficulty}</td>
+                        <td className="p-4">
+                          {task.assignee && (
+                            <span className="px-2 py-1 rounded-md text-xs font-medium bg-purple-500/20 text-purple-200">
+                              {task.assignee}
+                            </span>
+                          )}
+                        </td>
                         <td className="p-4 text-slate-300">{task.author}</td>
                       </tr>
                     ))}
@@ -261,6 +279,7 @@ export default function Home() {
                     <th className="p-4">Сектор</th>
                     <th className="p-4">Задача</th>
                     <th className="p-4">Дата выполнения</th>
+                    <th className="p-4">Исполнитель</th>
                     <th className="p-4">Автор</th>
                     <th className="p-4">Сложность</th>
                   </tr>
@@ -271,6 +290,13 @@ export default function Home() {
                       <td className="p-4 text-blue-200">{task.category}</td>
                       <td className="p-4 font-medium text-white line-through decoration-purple-500/50">{task.task_name}</td>
                       <td className="p-4 text-purple-300">{task.completed_at ? format(new Date(task.completed_at), "dd.MM.yyyy HH:mm", { locale: ru }) : "-"}</td>
+                      <td className="p-4">
+                        {task.assignee && (
+                          <span className="px-2 py-1 rounded-md text-xs font-medium bg-purple-500/20 text-purple-200">
+                            {task.assignee}
+                          </span>
+                        )}
+                      </td>
                       <td className="p-4 text-slate-300">{task.author}</td>
                       <td className="p-4 text-slate-400">{task.difficulty}</td>
                     </tr>
@@ -352,7 +378,7 @@ export default function Home() {
                         <div className={`w-2 h-2 rounded-full ${t.is_completed ? "bg-emerald-400" : "bg-purple-400"}`} />
                         <div className="flex-1">
                           <div className={`font-medium ${t.is_completed ? "line-through text-slate-400" : "text-white"}`}>{t.task_name}</div>
-                          <div className="text-xs text-slate-400">{t.category} · {t.author}</div>
+                          <div className="text-xs text-slate-400">{t.category} · {t.assignee || 'не назначен'} · {t.author}</div>
                         </div>
                       </div>
                     ))}
