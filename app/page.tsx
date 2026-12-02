@@ -216,14 +216,6 @@ export default function Home() {
   for (let d = 1; d <= daysInMonth; d++) cells.push(d);
   while (cells.length % 7 !== 0) cells.push(null);
 
-  const tasksByDay: Record<string, Task[]> = {};
-  allTasks.forEach(t => {
-    const d = new Date(t.created_at || new Date());
-    const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-    if (!tasksByDay[key]) tasksByDay[key] = [];
-    tasksByDay[key].push(t);
-  });
-
   const plannedByDay: Record<string, Task[]> = {};
   allTasks.forEach(t => {
     if (t.planned_date) {
@@ -247,6 +239,7 @@ export default function Home() {
 
   return (
     <div className="flex h-screen bg-slate-950 text-blue-50 font-sans overflow-hidden">
+      {/* Боковая шторка */}
       <aside className={`relative flex flex-col bg-gradient-to-b from-blue-950 via-purple-950 to-slate-950 border-r border-purple-500/20 transition-all duration-300 ease-in-out ${sidebarOpen ? "w-72" : "w-20"}`}>
         <button onClick={() => setSidebarOpen(!sidebarOpen)} className="absolute -right-3 top-6 bg-purple-600 hover:bg-purple-500 text-white p-1.5 rounded-full shadow-lg border border-purple-400/30 transition-colors z-10">
           {sidebarOpen ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
@@ -271,9 +264,10 @@ export default function Home() {
         </header>
 
         <div className="flex-1 overflow-auto p-8">
+          {/* ===== ПЛАН ===== */}
           {activeView === "plan" && (
             <div className="space-y-6">
-              {/* ФОРМА ДОБАВЛЕНИЯ В ОДНУ СТРОКУ */}
+              {/* Форма добавления в одну строку */}
               <div className="bg-slate-900/50 border border-purple-500/20 rounded-2xl p-6 backdrop-blur-sm">
                 <div className="grid grid-cols-1 md:grid-cols-7 gap-3">
                   <select className="bg-slate-800 border border-purple-500/30 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-purple-500" value={newTask.category} onChange={e => setNewTask({...newTask, category: e.target.value})}>
@@ -298,107 +292,125 @@ export default function Home() {
                 {addError && <div className="mt-3 text-red-400 text-sm bg-red-500/10 border border-red-500/30 rounded-lg px-4 py-2">⚠️ {addError}</div>}
               </div>
 
-              {/* ТАБЛИЦА */}
+              {/* ПРОСТОЙ СПИСОК ЗАДАЧ С ФЛАЖКОМ СПРАВА */}
               <div className="bg-slate-900/50 border border-purple-500/20 rounded-2xl overflow-hidden backdrop-blur-sm">
-                <table className="w-full text-left">
-                  <thead className="bg-purple-950/40 text-purple-200 text-sm uppercase tracking-wider">
-                    <tr>
-                      <th className="p-4">Сектор</th>
-                      <th className="p-4">Задача</th>
-                      <th className="p-4 text-center">Идёт работа</th>
-                      <th className="p-4">Приоритет</th>
-                      <th className="p-4">Сложность</th>
-                      <th className="p-4">Исполнитель</th>
-                      <th className="p-4 text-center">Выполнено</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-purple-500/10">
-                    {tasks.map((task) => {
-                      const sector = getSectorStyle(task.category);
-                      return (
-                        <tr key={task.id} className={`transition-colors ${task.in_progress ? "bg-yellow-500/15 hover:bg-yellow-500/20" : "hover:bg-purple-500/5"}`}>
-                          <td className="p-4"><span className={`px-2 py-1 rounded-md text-xs font-medium ${sector.bg} ${sector.text}`}>{task.category}</span></td>
-                          <td className="p-4 font-medium text-white">{task.task_name}</td>
-                          <td className="p-4 text-center">
-                            <button onClick={() => toggleInProgress(task)} className={`transition-colors ${task.in_progress ? "text-yellow-400" : "text-slate-500 hover:text-yellow-400"}`}>
-                              {task.in_progress ? <CheckCircle size={20} /> : <Circle size={20} />}
-                            </button>
-                          </td>
-                          <td className="p-4"><span className={`px-2 py-1 rounded-md text-xs font-medium ${task.priority === "высокий" ? "bg-red-500/20 text-red-300" : task.priority === "средний" ? "bg-yellow-500/20 text-yellow-300" : task.priority === "низкий" ? "bg-green-500/20 text-green-300" : "bg-purple-500/20 text-purple-300"}`}>{task.priority}</span></td>
-                          <td className="p-4 text-slate-300">{task.difficulty}</td>
-                          <td className="p-4">{task.assignee && <span className="px-2 py-1 rounded-md text-xs font-medium bg-blue-500/20 text-blue-200">{task.assignee}</span>}</td>
-                          <td className="p-4 text-center">
-                            <button onClick={() => toggleCompleted(task)} className="text-purple-400 hover:text-purple-300 transition-colors"><Circle size={20} /></button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                    {tasks.length === 0 && <tr><td colSpan={7} className="p-8 text-center text-slate-400">Нет задач. Добавьте первую!</td></tr>}
-                  </tbody>
-                </table>
+                <div className="divide-y divide-purple-500/10">
+                  {tasks.map((task) => {
+                    const sector = getSectorStyle(task.category);
+                    return (
+                      <div 
+                        key={task.id} 
+                        className={`flex items-center gap-4 p-4 transition-colors ${
+                          task.in_progress ? "bg-yellow-500/10" : "hover:bg-purple-500/5"
+                        }`}
+                      >
+                        {/* Текст задачи */}
+                        <div className="flex-1 flex items-center gap-3 flex-wrap">
+                          <span className={`px-2 py-1 rounded-md text-xs font-medium ${sector.bg} ${sector.text}`}>
+                            {task.category}
+                          </span>
+                          <span className={`font-medium ${task.in_progress ? "text-yellow-200" : "text-white"}`}>
+                            {task.task_name}
+                          </span>
+                          <span className={`px-2 py-1 rounded-md text-xs font-medium ${
+                            task.priority === "высокий" ? "bg-red-500/20 text-red-300" :
+                            task.priority === "средний" ? "bg-yellow-500/20 text-yellow-300" :
+                            task.priority === "низкий" ? "bg-green-500/20 text-green-300" :
+                            "bg-purple-500/20 text-purple-300"
+                          }`}>
+                            {task.priority}
+                          </span>
+                          <span className="text-slate-400 text-sm">Сложн: {task.difficulty}</span>
+                          {task.assignee && (
+                            <span className="px-2 py-1 rounded-md text-xs font-medium bg-blue-500/20 text-blue-200">
+                              {task.assignee}
+                            </span>
+                          )}
+                        </div>
+                        
+                        {/* Флажок выполнения справа */}
+                        <button 
+                          onClick={() => toggleCompleted(task)} 
+                          className="flex-shrink-0 text-purple-400 hover:text-purple-300 transition-colors"
+                          title="Отметить выполненным"
+                        >
+                          <Circle size={24} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                  {tasks.length === 0 && (
+                    <div className="p-8 text-center text-slate-400">
+                      Нет задач. Добавьте первую!
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )}
 
+          {/* ===== ВЫПОЛНЕННЫЕ РАБОТЫ ===== */}
           {activeView === "completed" && (
-  <div className="bg-slate-900/50 border border-purple-500/20 rounded-2xl overflow-hidden backdrop-blur-sm">
-    <table className="w-full text-left">
-      <thead className="bg-purple-950/40 text-purple-200 text-sm uppercase tracking-wider">
-        <tr>
-          <th className="p-4">Сектор</th>
-          <th className="p-4">Задача</th>
-          <th className="p-4">Сложность</th>
-          <th className="p-4">Дата выполнения</th>
-          <th className="p-4">Исполнитель</th>
-        </tr>
-      </thead>
-      <tbody className="divide-y divide-purple-500/10">
-        {tasks.map((task) => {
-          const sector = getSectorStyle(task.category);
-          return (
-            <tr key={task.id} className="hover:bg-purple-500/5 transition-colors opacity-80">
-              <td className="p-4">
-                <span className={`px-2 py-1 rounded-md text-xs font-medium ${sector.bg} ${sector.text}`}>
-                  {task.category}
-                </span>
-              </td>
-              <td className="p-4 font-medium text-white line-through decoration-purple-500/50">{task.task_name}</td>
-              <td className="p-4">
-                <span className={`px-2 py-1 rounded-md text-xs font-medium ${
-                  task.priority === "высокий" ? "bg-red-500/20 text-red-300" :
-                  task.priority === "средний" ? "bg-yellow-500/20 text-yellow-300" :
-                  task.priority === "низкий" ? "bg-green-500/20 text-green-300" :
-                  "bg-purple-500/20 text-purple-300"
-                }`}>
-                  {task.priority}
-                </span>
-              </td>
-              <td className="p-4 text-slate-400">{task.difficulty}</td>
-              <td className="p-4 text-purple-300">
-                {task.completed_at ? format(new Date(task.completed_at), "dd.MM.yyyy HH:mm", { locale: ru }) : "-"}
-              </td>
-              <td className="p-4">
-                {task.assignee && (
-                  <span className="px-2 py-1 rounded-md text-xs font-medium bg-blue-500/20 text-blue-200">
-                    {task.assignee}
-                  </span>
-                )}
-              </td>
-            </tr>
-          );
-        })}
-        {tasks.length === 0 && (
-          <tr>
-            <td colSpan={6} className="p-8 text-center text-slate-400">
-              Пока нет выполненных задач
-            </td>
-          </tr>
-        )}
-      </tbody>
-    </table>
-  </div>
-)}
+            <div className="bg-slate-900/50 border border-purple-500/20 rounded-2xl overflow-hidden backdrop-blur-sm">
+              <table className="w-full text-left">
+                <thead className="bg-purple-950/40 text-purple-200 text-sm uppercase tracking-wider">
+                  <tr>
+                    <th className="p-4">Сектор</th>
+                    <th className="p-4">Задача</th>
+                    <th className="p-4">Приоритет</th>
+                    <th className="p-4">Сложность</th>
+                    <th className="p-4">Дата выполнения</th>
+                    <th className="p-4">Исполнитель</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-purple-500/10">
+                  {tasks.map((task) => {
+                    const sector = getSectorStyle(task.category);
+                    return (
+                      <tr key={task.id} className="hover:bg-purple-500/5 transition-colors opacity-80">
+                        <td className="p-4">
+                          <span className={`px-2 py-1 rounded-md text-xs font-medium ${sector.bg} ${sector.text}`}>
+                            {task.category}
+                          </span>
+                        </td>
+                        <td className="p-4 font-medium text-white line-through decoration-purple-500/50">{task.task_name}</td>
+                        <td className="p-4">
+                          <span className={`px-2 py-1 rounded-md text-xs font-medium ${
+                            task.priority === "высокий" ? "bg-red-500/20 text-red-300" :
+                            task.priority === "средний" ? "bg-yellow-500/20 text-yellow-300" :
+                            task.priority === "низкий" ? "bg-green-500/20 text-green-300" :
+                            "bg-purple-500/20 text-purple-300"
+                          }`}>
+                            {task.priority}
+                          </span>
+                        </td>
+                        <td className="p-4 text-slate-400">{task.difficulty}</td>
+                        <td className="p-4 text-purple-300">
+                          {task.completed_at ? format(new Date(task.completed_at), "dd.MM.yyyy HH:mm", { locale: ru }) : "-"}
+                        </td>
+                        <td className="p-4">
+                          {task.assignee && (
+                            <span className="px-2 py-1 rounded-md text-xs font-medium bg-blue-500/20 text-blue-200">
+                              {task.assignee}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {tasks.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="p-8 text-center text-slate-400">
+                        Пока нет выполненных задач
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
 
+          {/* ===== ПЛАН РАБОТЫ ПО ДАТАМ (КАЛЕНДАРЬ) ===== */}
           {activeView === "calendar" && (
             <div className="max-w-5xl mx-auto">
               <div className="flex items-center justify-between mb-6 bg-slate-900/50 border border-purple-500/20 rounded-2xl p-4 backdrop-blur-sm">
@@ -445,6 +457,7 @@ export default function Home() {
             </div>
           )}
 
+          {/* ===== ФИНАНСЫ ===== */}
           {activeView === "finances" && (
             <div className="max-w-2xl mx-auto space-y-8">
               <div className="bg-slate-900/50 border border-purple-500/20 rounded-2xl p-8 backdrop-blur-sm text-center">
@@ -472,7 +485,7 @@ export default function Home() {
         </div>
       </main>
 
-      {/* МОДАЛЬНОЕ ОКНО КАЛЕНДАРЯ */}
+      {/* ===== МОДАЛЬНОЕ ОКНО КАЛЕНДАРЯ ===== */}
       {modalOpen && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="bg-slate-900 border border-purple-500/30 rounded-2xl p-6 w-full max-w-3xl max-h-[90vh] overflow-auto">
