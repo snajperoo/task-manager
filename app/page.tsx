@@ -348,7 +348,6 @@ export default function Home() {
           <th className="p-4">Сектор</th>
           <th className="p-4">Задача</th>
           <th className="p-4">Приоритет</th>
-          <th className="p-4">Сложность</th>
           <th className="p-4">Дата выполнения</th>
           <th className="p-4">Исполнитель</th>
         </tr>
