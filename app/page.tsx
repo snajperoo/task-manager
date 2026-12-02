@@ -18,11 +18,26 @@ type Task = {
   author: string;
   assignee: string;
   is_completed: boolean;
+  in_progress: boolean;
   completed_at: string | null;
   created_at: string;
 };
 
 type View = "plan" | "completed" | "calendar" | "finances";
+
+// Секторы с цветами как на скрине
+const SECTORS = [
+  { value: "Арт / Текстуры", bg: "bg-orange-200", text: "text-orange-800" },
+  { value: "Код", bg: "bg-sky-200", text: "text-sky-800" },
+  { value: "Звук / Музыка", bg: "bg-purple-200", text: "text-purple-800" },
+  { value: "Биом", bg: "bg-green-200", text: "text-green-800" },
+  { value: "Анимация", bg: "bg-blue-600", text: "text-white" },
+];
+
+function getSectorStyle(category: string) {
+  const s = SECTORS.find(x => x.value === category);
+  return s ? { bg: s.bg, text: s.text } : { bg: "bg-slate-600", text: "text-white" };
+}
 
 export default function Home() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -34,18 +49,17 @@ export default function Home() {
     category: "", 
     task_name: "", 
     priority: "средний", 
-    difficulty: "", 
+    difficulty: "1", 
     author: "",
     assignee: ""
   });
+  const [addError, setAddError] = useState("");
   
   const [calYear, setCalYear] = useState(new Date().getFullYear());
   const [calMonth, setCalMonth] = useState(new Date().getMonth());
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetchData();
-  }, [activeView]);
+  useEffect(() => { fetchData(); }, [activeView]);
 
   useEffect(() => {
     const loadAll = async () => {
@@ -63,58 +77,61 @@ export default function Home() {
     }
 
     let query = supabase.from("tasks").select("*");
-    
-    if (activeView === "plan") {
-      query = query.eq("is_completed", false);
-    } else if (activeView === "completed") {
-      query = query.eq("is_completed", true).order("completed_at", { ascending: false });
-    }
+    if (activeView === "plan") query = query.eq("is_completed", false);
+    else if (activeView === "completed") query = query.eq("is_completed", true).order("completed_at", { ascending: false });
 
     const { data } = await query;
     if (data) {
       if (activeView === "plan") {
-        const sorted = data.sort((a, b) => {
-          const getPriorityWeight = (p: string) => {
+        const sorted = [...data].sort((a, b) => {
+          const pw = (p: string) => {
             if (!p) return 5;
             const s = p.toLowerCase();
             if (s.includes("высокий")) return 1;
             if (s.includes("средний")) return 2;
             if (s.includes("низкий")) return 3;
-            if (s.includes("следующую") || s.includes("ростик")) return 4;
+            if (s.includes("ростик")) return 4;
             return 5;
           };
-          const getSectorWeight = (c: string) => {
-            if (!c) return 99;
-            const s = c.toLowerCase();
-            if (s.includes("арт") || s.includes("текстуры")) return 1;
-            if (s.includes("код")) return 2;
-            if (s.includes("биом")) return 3;
-            if (s.includes("анимация")) return 4;
-            if (s.includes("звук") || s.includes("музыка")) return 5;
-            return 10;
-          };
-          const wA = getPriorityWeight(a.priority);
-          const wB = getPriorityWeight(b.priority);
-          if (wA !== wB) return wA - wB;
-          return getSectorWeight(a.category) - getSectorWeight(b.category);
+          return pw(a.priority) - pw(b.priority);
         });
         setTasks(sorted);
-      } else {
-        setTasks(data);
-      }
+      } else setTasks(data);
     }
   };
 
-  const handleAddTask = async () => {
-    if (!newTask.task_name) return;
-    await supabase.from("tasks").insert([newTask]);
-    setNewTask({ category: "", task_name: "", priority: "средний", difficulty: "", author: "", assignee: "" });
+const handleAddTask = async () => {
+  setAddError("");
+  if (!newTask.task_name.trim()) { setAddError("Введите название задачи"); return; }
+  if (!newTask.category) { setAddError("Выберите сектор"); return; }
+
+  const { error } = await supabase.from("tasks").insert([{
+    category: newTask.category,
+    task_name: newTask.task_name,
+    priority: newTask.priority,
+    difficulty: newTask.difficulty,
+    author: "Не указан",
+    assignee: newTask.assignee || "",
+    is_completed: false,
+    in_progress: false,
+  }]);
+
+  if (error) { setAddError("Ошибка: " + error.message); return; }
+
+  setNewTask({ category: "", task_name: "", priority: "средний", difficulty: "1", author: "", assignee: "" });
+  fetchData();
+  const { data } = await supabase.from("tasks").select("*");
+  if (data) setAllTasks(data);
+};
+
+  const toggleInProgress = async (task: Task) => {
+    await supabase.from("tasks").update({ in_progress: !task.in_progress }).eq("id", task.id);
     fetchData();
     const { data } = await supabase.from("tasks").select("*");
     if (data) setAllTasks(data);
   };
 
-  const toggleTask = async (task: Task) => {
+  const toggleCompleted = async (task: Task) => {
     const now = new Date().toISOString();
     await supabase.from("tasks").update({ 
       is_completed: !task.is_completed,
@@ -128,9 +145,7 @@ export default function Home() {
   const updateFinance = async (value: number) => {
     setTotalSum(value);
     const { data } = await supabase.from("finances").select("id").single();
-    if (data) {
-      await supabase.from("finances").update({ total_sum: value }).eq("id", data.id);
-    }
+    if (data) await supabase.from("finances").update({ total_sum: value }).eq("id", data.id);
   };
 
   const sasha = Math.round(totalSum * 0.32);
@@ -160,14 +175,8 @@ export default function Home() {
   const monthName = format(new Date(calYear, calMonth, 1), "LLLL yyyy", { locale: ru });
   const weekdays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 
-  const prevMonth = () => {
-    if (calMonth === 0) { setCalMonth(11); setCalYear(calYear - 1); }
-    else setCalMonth(calMonth - 1);
-  };
-  const nextMonth = () => {
-    if (calMonth === 11) { setCalMonth(0); setCalYear(calYear + 1); }
-    else setCalMonth(calMonth + 1);
-  };
+  const prevMonth = () => calMonth === 0 ? (setCalMonth(11), setCalYear(calYear - 1)) : setCalMonth(calMonth - 1);
+  const nextMonth = () => calMonth === 11 ? (setCalMonth(0), setCalYear(calYear + 1)) : setCalMonth(calMonth + 1);
 
   const menuItems: { id: View; label: string; icon: any }[] = [
     { id: "plan", label: "План", icon: LayoutList },
@@ -178,16 +187,15 @@ export default function Home() {
 
   return (
     <div className="flex h-screen bg-slate-950 text-blue-50 font-sans overflow-hidden">
+      {/* Боковая шторка */}
       <aside className={`relative flex flex-col bg-gradient-to-b from-blue-950 via-purple-950 to-slate-950 border-r border-purple-500/20 transition-all duration-300 ease-in-out ${sidebarOpen ? "w-72" : "w-20"}`}>
         <button onClick={() => setSidebarOpen(!sidebarOpen)} className="absolute -right-3 top-6 bg-purple-600 hover:bg-purple-500 text-white p-1.5 rounded-full shadow-lg border border-purple-400/30 transition-colors z-10">
           {sidebarOpen ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
         </button>
-
         <div className="p-6 flex items-center gap-3 border-b border-purple-500/20">
           <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center font-bold text-white">T</div>
           {sidebarOpen && <span className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-400">TaskManager</span>}
         </div>
-
         <nav className="flex-1 p-4 space-y-2">
           {menuItems.map((item) => (
             <button key={item.id} onClick={() => setActiveView(item.id)} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 ${activeView === item.id ? "bg-purple-600/30 text-purple-200 border border-purple-500/40 shadow-[0_0_15px_rgba(168,85,247,0.2)]" : "hover:bg-blue-900/30 text-blue-200/70 hover:text-blue-100"}`}>
@@ -206,65 +214,171 @@ export default function Home() {
         <div className="flex-1 overflow-auto p-8">
           {activeView === "plan" && (
             <div className="space-y-6">
+              {/* ФОРМА ДОБАВЛЕНИЯ */}
               <div className="bg-slate-900/50 border border-purple-500/20 rounded-2xl p-6 backdrop-blur-sm">
-                <div className="grid grid-cols-1 md:grid-cols-7 gap-4">
-                  <input placeholder="Сектор (арт, код...)" className="bg-slate-800 border border-purple-500/30 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-purple-500" value={newTask.category} onChange={e => setNewTask({...newTask, category: e.target.value})} />
-                  <input placeholder="Название задачи" className="md:col-span-2 bg-slate-800 border border-purple-500/30 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-purple-500" value={newTask.task_name} onChange={e => setNewTask({...newTask, task_name: e.target.value})} />
-                  <select className="bg-slate-800 border border-purple-500/30 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-purple-500" value={newTask.priority} onChange={e => setNewTask({...newTask, priority: e.target.value})}>
-                    <option>высокий</option><option>средний</option><option>низкий</option><option>следующую</option>
+                <div className="grid grid-cols-1 md:grid-cols-6 gap-4">
+                  {/* 1. Сектор - выпадающий список с цветами */}
+                  <select 
+                    className="bg-slate-800 border border-purple-500/30 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-purple-500" 
+                    value={newTask.category} 
+                    onChange={e => setNewTask({...newTask, category: e.target.value})}
+                  >
+                    <option value="">Сектор</option>
+                    {SECTORS.map(s => (
+                      <option key={s.value} value={s.value}>{s.value}</option>
+                    ))}
                   </select>
-                  <input placeholder="Сложность" className="bg-slate-800 border border-purple-500/30 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-purple-500" value={newTask.difficulty} onChange={e => setNewTask({...newTask, difficulty: e.target.value})} />
-                  <select className="bg-slate-800 border border-purple-500/30 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-purple-500" value={newTask.assignee} onChange={e => setNewTask({...newTask, assignee: e.target.value})}>
-                    <option value="">Исполнитель</option>
-                    <option>Саша</option>
-                    <option>Стёпа</option>
-                    <option>Стёпа и Саша</option>
+
+                  {/* 2. Задача */}
+                  <input 
+                    placeholder="Название задачи" 
+                    className="md:col-span-2 bg-slate-800 border border-purple-500/30 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-purple-500" 
+                    value={newTask.task_name} 
+                    onChange={e => setNewTask({...newTask, task_name: e.target.value})} 
+                  />
+
+                  {/* 3. Приоритет (с Ростик вместо "следующую") */}
+                  <select 
+                    className="bg-slate-800 border border-purple-500/30 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-purple-500" 
+                    value={newTask.priority} 
+                    onChange={e => setNewTask({...newTask, priority: e.target.value})}
+                  >
+                    <option>высокий</option>
+                    <option>средний</option>
+                    <option>низкий</option>
+                    <option>Ростик</option>
                   </select>
-                  <button onClick={handleAddTask} className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 text-white rounded-lg px-4 py-2 text-sm font-medium flex items-center justify-center gap-2 transition-all">
+
+                  {/* 4. Сложность 1-5 */}
+                  <select 
+                    className="bg-slate-800 border border-purple-500/30 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-purple-500" 
+                    value={newTask.difficulty} 
+                    onChange={e => setNewTask({...newTask, difficulty: e.target.value})}
+                  >
+                    <option value="1">1</option>
+                    <option value="2">2</option>
+                    <option value="3">3</option>
+                    <option value="4">4</option>
+                    <option value="5">5</option>
+                  </select>
+
+                  {/* Кнопка Добавить */}
+                  <button 
+                    onClick={handleAddTask} 
+                    className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 text-white rounded-lg px-4 py-2 text-sm font-medium flex items-center justify-center gap-2 transition-all"
+                  >
                     <Plus size={16} /> Добавить
                   </button>
                 </div>
+
+                {/* Исполнитель */}
+<div className="mt-4">
+  <select 
+    className="bg-slate-800 border border-purple-500/30 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-purple-500 w-full md:w-1/3" 
+    value={newTask.assignee} 
+    onChange={e => setNewTask({...newTask, assignee: e.target.value})}
+  >
+    <option value="">Исполнитель</option>
+    <option>Саша</option>
+    <option>Стёпа</option>
+    <option>Стёпа и Саша</option>
+  </select>
+</div> 
+                {addError && (
+                  <div className="mt-3 text-red-400 text-sm bg-red-500/10 border border-red-500/30 rounded-lg px-4 py-2">
+                    ⚠️ {addError}
+                  </div>
+                )}
               </div>
 
+              {/* ТАБЛИЦА */}
               <div className="bg-slate-900/50 border border-purple-500/20 rounded-2xl overflow-hidden backdrop-blur-sm">
                 <table className="w-full text-left">
                   <thead className="bg-purple-950/40 text-purple-200 text-sm uppercase tracking-wider">
                     <tr>
-                      <th className="p-4 w-12 text-center">✓</th>
                       <th className="p-4">Сектор</th>
                       <th className="p-4">Задача</th>
+                      <th className="p-4 text-center">Идёт работа</th>
                       <th className="p-4">Приоритет</th>
                       <th className="p-4">Сложность</th>
                       <th className="p-4">Исполнитель</th>
-                      <th className="p-4">Автор</th>
+                      <th className="p-4 text-center">Выполнено</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-purple-500/10">
-                    {tasks.map((task) => (
-                      <tr key={task.id} className="hover:bg-purple-500/5 transition-colors">
-                        <td className="p-4 text-center">
-                          <button onClick={() => toggleTask(task)} className="text-purple-400 hover:text-purple-300 transition-colors">
-                            <Circle size={20} />
-                          </button>
-                        </td>
-                        <td className="p-4 text-blue-200">{task.category}</td>
-                        <td className="p-4 font-medium text-white">{task.task_name}</td>
-                        <td className="p-4">
-                          <span className={`px-2 py-1 rounded-md text-xs font-medium ${task.priority?.includes("высокий") ? "bg-red-500/20 text-red-300" : task.priority?.includes("средний") ? "bg-yellow-500/20 text-yellow-300" : task.priority?.includes("низкий") ? "bg-green-500/20 text-green-300" : "bg-blue-500/20 text-blue-300"}`}>
-                            {task.priority}
-                          </span>
-                        </td>
-                        <td className="p-4 text-slate-400">{task.difficulty}</td>
-                        <td className="p-4">
-                          {task.assignee && (
-                            <span className="px-2 py-1 rounded-md text-xs font-medium bg-purple-500/20 text-purple-200">
-                              {task.assignee}
+                    {tasks.map((task) => {
+                      const sector = getSectorStyle(task.category);
+                      return (
+                        <tr 
+                          key={task.id} 
+                          className={`transition-colors ${
+                            task.in_progress 
+                              ? "bg-yellow-500/15 hover:bg-yellow-500/20" 
+                              : "hover:bg-purple-500/5"
+                          }`}
+                        >
+                          {/* Сектор с цветным бейджем */}
+                          <td className="p-4">
+                            <span className={`px-2 py-1 rounded-md text-xs font-medium ${sector.bg} ${sector.text}`}>
+                              {task.category}
                             </span>
-                          )}
+                          </td>
+                          <td className="p-4 font-medium text-white">{task.task_name}</td>
+                          
+                          {/* Идёт работа - флажок меняет цвет строки */}
+                          <td className="p-4 text-center">
+                            <button 
+                              onClick={() => toggleInProgress(task)} 
+                              className={`transition-colors ${task.in_progress ? "text-yellow-400" : "text-slate-500 hover:text-yellow-400"}`}
+                              title={task.in_progress ? "В работе" : "Отметить в работе"}
+                            >
+                              {task.in_progress ? <CheckCircle size={20} /> : <Circle size={20} />}
+                            </button>
+                          </td>
+                          
+                          {/* Приоритет */}
+                          <td className="p-4">
+                            <span className={`px-2 py-1 rounded-md text-xs font-medium ${
+                              task.priority === "высокий" ? "bg-red-500/20 text-red-300" :
+                              task.priority === "средний" ? "bg-yellow-500/20 text-yellow-300" :
+                              task.priority === "низкий" ? "bg-green-500/20 text-green-300" :
+                              "bg-purple-500/20 text-purple-300"
+                            }`}>
+                              {task.priority}
+                            </span>
+                          </td>
+                          
+                          <td className="p-4 text-slate-300">{task.difficulty}</td>
+                          
+                          {/* Исполнитель */}
+                          <td className="p-4">
+                            {task.assignee && (
+                              <span className="px-2 py-1 rounded-md text-xs font-medium bg-blue-500/20 text-blue-200">
+                                {task.assignee}
+                              </span>
+                            )}
+                          </td>
+                          
+                          {/* Выполнено - переносит в выполненные */}
+                          <td className="p-4 text-center">
+                            <button 
+                              onClick={() => toggleCompleted(task)} 
+                              className="text-purple-400 hover:text-purple-300 transition-colors"
+                              title="Отметить выполненным"
+                            >
+                              <Circle size={20} />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {tasks.length === 0 && (
+                      <tr>
+                        <td colSpan={7} className="p-8 text-center text-slate-400">
+                          Нет задач. Добавьте первую!
                         </td>
-                        <td className="p-4 text-slate-300">{task.author}</td>
                       </tr>
-                    ))}
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -280,27 +394,32 @@ export default function Home() {
                     <th className="p-4">Задача</th>
                     <th className="p-4">Дата выполнения</th>
                     <th className="p-4">Исполнитель</th>
-                    <th className="p-4">Автор</th>
                     <th className="p-4">Сложность</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-purple-500/10">
-                  {tasks.map((task) => (
-                    <tr key={task.id} className="hover:bg-purple-500/5 transition-colors opacity-80">
-                      <td className="p-4 text-blue-200">{task.category}</td>
-                      <td className="p-4 font-medium text-white line-through decoration-purple-500/50">{task.task_name}</td>
-                      <td className="p-4 text-purple-300">{task.completed_at ? format(new Date(task.completed_at), "dd.MM.yyyy HH:mm", { locale: ru }) : "-"}</td>
-                      <td className="p-4">
-                        {task.assignee && (
-                          <span className="px-2 py-1 rounded-md text-xs font-medium bg-purple-500/20 text-purple-200">
-                            {task.assignee}
+                  {tasks.map((task) => {
+                    const sector = getSectorStyle(task.category);
+                    return (
+                      <tr key={task.id} className="hover:bg-purple-500/5 transition-colors opacity-80">
+                        <td className="p-4">
+                          <span className={`px-2 py-1 rounded-md text-xs font-medium ${sector.bg} ${sector.text}`}>
+                            {task.category}
                           </span>
-                        )}
-                      </td>
-                      <td className="p-4 text-slate-300">{task.author}</td>
-                      <td className="p-4 text-slate-400">{task.difficulty}</td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td className="p-4 font-medium text-white line-through decoration-purple-500/50">{task.task_name}</td>
+                        <td className="p-4 text-purple-300">{task.completed_at ? format(new Date(task.completed_at), "dd.MM.yyyy HH:mm", { locale: ru }) : "-"}</td>
+                        <td className="p-4">
+                          {task.assignee && (
+                            <span className="px-2 py-1 rounded-md text-xs font-medium bg-blue-500/20 text-blue-200">
+                              {task.assignee}
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-4 text-slate-400">{task.difficulty}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -333,33 +452,20 @@ export default function Home() {
                       key={idx}
                       onClick={() => setSelectedDay(isSelected ? null : key)}
                       className={`aspect-square rounded-xl p-2 flex flex-col items-center justify-start transition-all border ${
-                        isSelected
-                          ? "bg-purple-600/40 border-purple-400 shadow-[0_0_15px_rgba(168,85,247,0.3)]"
-                          : isToday
-                          ? "bg-blue-600/30 border-blue-400/50"
-                          : "bg-slate-900/40 border-purple-500/10 hover:border-purple-500/40"
+                        isSelected ? "bg-purple-600/40 border-purple-400 shadow-[0_0_15px_rgba(168,85,247,0.3)]" :
+                        isToday ? "bg-blue-600/30 border-blue-400/50" :
+                        "bg-slate-900/40 border-purple-500/10 hover:border-purple-500/40"
                       }`}
                     >
                       <span className={`text-sm font-semibold ${isToday ? "text-blue-300" : "text-slate-300"}`}>{day}</span>
                       {dayTasks.length > 0 && (
                         <div className="mt-2 flex flex-col gap-1 w-full">
                           {dayTasks.slice(0, 3).map(t => (
-                            <div
-                              key={t.id}
-                              className={`text-[10px] truncate px-1.5 py-0.5 rounded ${
-                                t.is_completed
-                                  ? "bg-emerald-500/20 text-emerald-300 line-through"
-                                  : t.priority?.includes("высокий")
-                                  ? "bg-red-500/20 text-red-300"
-                                  : "bg-purple-500/20 text-purple-200"
-                              }`}
-                            >
+                            <div key={t.id} className={`text-[10px] truncate px-1.5 py-0.5 rounded ${t.is_completed ? "bg-emerald-500/20 text-emerald-300 line-through" : t.priority === "высокий" ? "bg-red-500/20 text-red-300" : "bg-purple-500/20 text-purple-200"}`}>
                               {t.task_name}
                             </div>
                           ))}
-                          {dayTasks.length > 3 && (
-                            <div className="text-[10px] text-slate-400 text-center">+{dayTasks.length - 3}</div>
-                          )}
+                          {dayTasks.length > 3 && <div className="text-[10px] text-slate-400 text-center">+{dayTasks.length - 3}</div>}
                         </div>
                       )}
                     </button>
@@ -378,7 +484,7 @@ export default function Home() {
                         <div className={`w-2 h-2 rounded-full ${t.is_completed ? "bg-emerald-400" : "bg-purple-400"}`} />
                         <div className="flex-1">
                           <div className={`font-medium ${t.is_completed ? "line-through text-slate-400" : "text-white"}`}>{t.task_name}</div>
-                          <div className="text-xs text-slate-400">{t.category} · {t.assignee || 'не назначен'} · {t.author}</div>
+                          <div className="text-xs text-slate-400">{t.category} · {t.assignee || 'не назначен'}</div>
                         </div>
                       </div>
                     ))}
